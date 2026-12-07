@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Calendar - Tomosche</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/auth-guard.js"></script>
+    <script src="js/escape.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/template.js"></script>
+    <style>
+        .add-btn-group { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+        .add-btn-group button { flex: 1; padding: 12px; border-radius: 999px; font-size: 14px; font-weight: 600; border: none; cursor: pointer; min-width: 80px; }
+        .add-btn-group button:active { transform: scale(0.95); }
+        .btn-own { background: #2196f3; color: white; }
+        .btn-own:hover { background: #1976d2; }
+        .btn-shared { background: #06C755; color: white; }
+        .btn-shared:hover { background: #049a44; }
+        .btn-requests { background: #ff9800; color: white; }
+        .btn-requests:hover { background: #e68900; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; background: #f0f4f8; border-radius: 16px; overflow: hidden; margin-top: 12px; max-width: 100% !important; }
+        .calendar-day { background: white; aspect-ratio: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: clamp(12px, 2.2vw, 14px); font-weight: 500; color: #333; cursor: pointer; position: relative; min-height: 32px; min-width: 32px; transition: all 0.15s ease; }
+        .calendar-day.other-month { color: #ccc; }
+        .calendar-day.today { background: #e8f5e9; font-weight: 700; color: #06C755; }
+        .calendar-day.selected { background: #06C755; color: white; border-radius: 8px; }
+        .calendar-day .dot { position: absolute; bottom: 5px; width: 6px; height: 6px; border-radius: 50%; }
+        .calendar-day .dot.own { background: #2196f3; }
+        .calendar-day .dot.shared { background: #ff9800 !important; }
+        .calendar-weekday { background: #e8f5e9; color: #2e7d32; font-weight: 600; font-size: clamp(10px, 1.8vw, 13px); text-align: center; padding: 10px 0; }
+        @media (max-width: 380px) {
+            .calendar-day { font-size: 11px; min-height: 28px; min-width: 28px; }
+            .calendar-grid { gap: 1px; border-radius: 12px; }
+        }
+        @media (min-width: 381px) and (max-width: 576px) {
+            .calendar-day { font-size: clamp(12px, 2.5vw, 14px); min-height: 36px; min-width: 36px; }
+        }
+        @media (min-width: 577px) {
+            .calendar-day { font-size: 14px; min-height: 40px; min-width: 40px; border-radius: 6px; }
+            .calendar-day:hover { background: #f5f5f5; }
+            .calendar-grid { gap: 3px; border-radius: 18px; }
+        }
+        @media (min-width: 1024px) {
+            .calendar-day { font-size: 15px; min-height: 44px; min-width: 44px; border-radius: 8px; }
+            .calendar-day:hover { background: #e8f5e9; }
+            .calendar-grid { gap: 4px; border-radius: 20px; }
+        }
+        .event-list { margin-top: 16px; background: white; border-radius: 16px; padding: 16px; border: 1px solid #f0f4f8; }
+        .event-item { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid #f5f5f5; gap: 8px; flex-wrap: wrap; }
+        .event-item:last-child { border-bottom: none; }
+        .event-time { font-size: 12px; font-weight: 600; }
+        .event-time.own { color: #2196f3; }
+        .event-time.confirmed { color: #06C755; }
+        .event-title { font-size: 14px; color: #333; flex: 1; white-space: normal !important; word-break: break-word !important; }
+        .event-person { font-size: 12px; color: #888; background: #f0f4f8; padding: 2px 10px; border-radius: 999px; display:flex; align-items:center; gap:4px; }
+        .event-status { font-size: 10px; padding: 2px 8px; border-radius: 999px; }
+        .event-status.own { background: #e3f2fd; color: #1565c0; }
+        .event-status.confirmed { background: #e8f5e9; color: #2e7d32; }
+        .empty-events { text-align: center; color: #bbb; padding: 16px 0; }
+        .cal-nav { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; }
+        .cal-nav button { background: none; border: none; font-size: 22px; color: #06C755; padding: 8px 12px; cursor: pointer; }
+        .cal-nav span { font-size: clamp(1.1rem, 3vw, 1.4rem); font-weight: 600; color: #333; }
+
+        /* モーダルスタイル */
+        .schedule-modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .schedule-modal-overlay.active { display: flex; }
+        .schedule-modal {
+            background: white;
+            border-radius: 24px;
+            max-width: 600px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .schedule-modal h3 { font-weight: 700; margin-bottom: 4px; }
+        .schedule-modal .subtitle { color: #888; font-size: 14px; margin-bottom: 20px; }
+        .schedule-modal .form-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: center;
+            background: #f8f9fa;
+            padding: 8px 12px;
+            border-radius: 12px;
+            border: 1px solid #e9ecef;
+            flex-wrap: wrap;
+        }
+        .schedule-modal .form-row .time-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            background: white;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 4px 8px;
+            min-width: 160px;
+            flex-shrink: 0;
+        }
+        .schedule-modal .form-row .time-group select {
+            border: none;
+            background: transparent;
+            font-size: 14px;
+            font-weight: 600;
+            color: #2196f3;
+            cursor: pointer;
+            padding: 4px 2px;
+            outline: none;
+            font-family: inherit;
+            appearance: auto;
+            min-width: 44px;
+        }
+        .schedule-modal .form-row .time-group select:focus { outline: none; }
+        .schedule-modal .form-row .time-group .time-separator { font-weight: 600; color: #999; font-size: 16px; }
+        .schedule-modal .form-row .title-input {
+            flex: 1;
+            min-width: 80px;
+            font-size: 14px;
+            padding: 8px 12px;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            background: white;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .schedule-modal .form-row .title-input:focus { border-color: #2196f3; }
+        .schedule-modal .form-row .delete-row {
+            background: none;
+            border: none;
+            color: #ccc;
+            font-size: 18px;
+            cursor: pointer;
+            padding: 0 6px;
+            flex-shrink: 0;
+        }
+        .schedule-modal .form-row .delete-row:hover { color: #e53935; }
+        .schedule-modal .add-row-btn {
+            background: none;
+            border: 2px dashed #ddd;
+            border-radius: 12px;
+            padding: 12px;
+            width: 100%;
+            color: #999;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .schedule-modal .add-row-btn:hover { border-color: #2196f3; color: #2196f3; }
+        .schedule-modal .modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+        .schedule-modal .modal-actions button {
+            flex: 1;
+            padding: 12px;
+            border-radius: 999px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            font-size: 15px;
+        }
+        .schedule-modal .btn-cancel { background: #f0f4f8; color: #666; }
+        .schedule-modal .btn-save { background: #2196f3; color: white; }
+        .schedule-modal .btn-save:hover { background: #1976d2; }
+        .schedule-modal .btn-save:disabled { opacity: 0.6; cursor: not-allowed; }
+        .schedule-modal .status-msg {
+            margin-top: 12px;
+            font-size: 13px;
+            text-align: center;
+            display: none;
+        }
+        .schedule-modal .status-msg.success { color: #06C755; }
+        .schedule-modal .status-msg.error { color: #e53935; }
+
+        /* イベント削除ボタン */
+        .event-delete-btn {
+            background: none;
+            border: none;
+            color: #ccc;
+            font-size: 16px;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 50%;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+        .event-delete-btn:hover { color: #e53935; background: rgba(229, 57, 53, 0.08); }
+
+        .request-badge {
+            background: red;
+            color: white;
+            border-radius: 50%;
+            padding: 0px 6px;
+            font-size: 11px;
+            margin-left: 4px;
+            display: none;
+        }
+        .request-item {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 10px;
+            border: 1px solid #e9ecef;
+        }
+        .request-item:last-child { margin-bottom: 0; }
+
+        .avatar-icon {
+            display: inline-block;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #e8f5e9;
+            text-align: center;
+            line-height: 28px;
+            font-weight: 600;
+            font-size: 12px;
+            color: #2e7d32;
+        }
+
+        @media (max-width: 480px) {
+            .schedule-modal .form-row { flex-wrap: wrap; gap: 6px; }
+            .schedule-modal .form-row .time-group { min-width: 140px; }
+            .schedule-modal .form-row .time-group select { font-size: 13px; min-width: 38px; }
+            .add-btn-group button { font-size: 12px; padding: 10px 8px; min-width: 60px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div id="calendarContent">
+            <div class="container py-3">
+                <div class="d-flex align-items-center mb-2">
+                    <button class="back-btn" onclick="history.back()"><i class="bi bi-arrow-left"></i></button>
+                    <h1 class="page-title">Calendar</h1>
+                </div>
+
+                <div class="cal-nav">
+                    <button onclick="changeMonth(-1)"><i class="bi bi-chevron-left"></i></button>
+                    <span id="calTitle"></span>
+                    <button onclick="changeMonth(1)"><i class="bi bi-chevron-right"></i></button>
+                </div>
+
+                <div class="calendar-grid" id="calGrid"></div>
+
+                <div class="event-list">
+                    <div style="font-size:14px;font-weight:600;color:#666;margin-bottom:8px;">📋 Events for this day</div>
+                    <div id="eventList"><div class="empty-events">Select a date</div></div>
+                </div>
+
+                <div class="add-btn-group">
+                    <button class="btn-own" id="addOwnEventBtn"><i class="bi bi-person"></i> My Schedule</button>
+                    <button class="btn-shared" id="addSharedEventBtn"><i class="bi bi-people"></i> With Friend</button>
+                    <button class="btn-requests" id="viewRequestsBtn">
+                        <i class="bi bi-inbox"></i> Requests
+                        <span class="request-badge" id="requestBadge">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MySchedule モーダル -->
+    <div class="schedule-modal-overlay" id="scheduleModal">
+        <div class="schedule-modal">
+            <h3>📝 My Schedule</h3>
+            <div class="subtitle">Add schedules for <span id="modalDateDisplay"></span></div>
+            <div id="scheduleRows"></div>
+            <button class="add-row-btn" id="addRowBtn"><i class="bi bi-plus-circle"></i> Add another schedule (max 10)</button>
+            <div class="status-msg" id="modalStatus"></div>
+            <div class="modal-actions">
+                <button class="btn-cancel" id="modalCancelBtn">Cancel</button>
+                <button class="btn-save" id="modalSaveBtn">Save All</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- With Friend モーダル -->
+    <div class="schedule-modal-overlay" id="friendEventModal">
+        <div class="schedule-modal">
+            <h3>📅 Schedule with Friend</h3>
+            <div class="subtitle">Send an event request to your friend</div>
+            <div style="margin-bottom:12px;">
+                <label style="font-size:13px;font-weight:600;color:#666;display:block;margin-bottom:4px;">Select Friend</label>
+                <select id="friendSelect" style="width:100%;padding:10px 14px;border:1px solid #ddd;border-radius:12px;font-size:14px;outline:none;background:white;">
+                    <option value="">Loading friends...</option>
+                </select>
+            </div>
+            <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+                <div style="flex:0 0 160px;min-width:140px;">
+                    <label style="font-size:13px;font-weight:600;color:#666;display:block;margin-bottom:4px;">Date</label>
+                    <input type="date" id="friendEventDate" style="width:100%;padding:10px 12px;border:1px solid #ddd;border-radius:12px;font-size:14px;outline:none;" />
+                </div>
+                <div style="flex:1;min-width:180px;">
+                    <label style="font-size:13px;font-weight:600;color:#666;display:block;margin-bottom:4px;">Time</label>
+                    <div style="display:flex;gap:4px;align-items:center;">
+                        <select id="friendEventHour" style="flex:1;padding:10px 4px;border:1px solid #ddd;border-radius:12px;font-size:14px;outline:none;background:white;text-align:center;">
+                            <option value="01">01</option><option value="02">02</option><option value="03">03</option>
+                            <option value="04">04</option><option value="05">05</option><option value="06">06</option>
+                            <option value="07">07</option><option value="08">08</option><option value="09" selected>09</option>
+                            <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+                        </select>
+                        <span style="font-weight:600;color:#999;font-size:16px;">:</span>
+                        <select id="friendEventMinute" style="flex:1;padding:10px 4px;border:1px solid #ddd;border-radius:12px;font-size:14px;outline:none;background:white;text-align:center;">
+                            <option value="00">00</option><option value="05">05</option><option value="10">10</option>
+                            <option value="15">15</option><option value="20">20</option><option value="25">25</option>
+                            <option value="30" selected>30</option><option value="35">35</option><option value="40">40</option>
+                            <option value="45">45</option><option value="50">50</option><option value="55">55</option>
+                        </select>
+                        <select id="friendEventAmpm" style="flex:0 0 60px;padding:10px 4px;border:1px solid #ddd;border-radius:12px;font-size:14px;outline:none;background:white;text-align:center;">
+                            <option value="AM">AM</option>
+                            <option value="PM" selected>PM</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="font-size:13px;font-weight:600;color:#666;display:block;margin-bottom:4px;">Event Title</label>
+                <input type="text" id="friendEventTitle" placeholder="What are you planning?" maxlength="100" style="width:100%;padding:10px 14px;border:1px solid #ddd;border-radius:12px;font-size:14px;outline:none;" />
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="font-size:13px;font-weight:600;color:#666;display:block;margin-bottom:4px;">Note (optional)</label>
+                <input type="text" id="friendEventNote" placeholder="Any details for your friend..." maxlength="200" style="width:100%;padding:10px 14px;border:1px solid #ddd;border-radius:12px;font-size:14px;outline:none;" />
+            </div>
+            <div class="status-msg" id="friendEventStatus"></div>
+            <div class="modal-actions">
+                <button class="btn-cancel" id="friendEventCancelBtn">Cancel</button>
+                <button class="btn-save" id="friendEventSendBtn" style="background:#06C755;">Send Request</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 友達からのイベント申請一覧モーダル -->
+    <div class="schedule-modal-overlay" id="friendRequestsModal">
+        <div class="schedule-modal">
+            <h3>📩 Friend Event Requests</h3>
+            <div class="subtitle">Event requests from your friends</div>
+            <div id="friendRequestList" style="margin-top:12px;">
+                <div style="text-align:center;color:#bbb;padding:20px 0;font-size:13px;">Loading requests...</div>
+            </div>
+            <div class="modal-actions" style="margin-top:16px;">
+                <button class="btn-cancel" id="friendRequestsCloseBtn" style="width:100%;">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 変数
+        // ============================================================
+        let calYear = new Date().getFullYear();
+        let calMonth = new Date().getMonth();
+        let selectedDate = localDateStr();
+        let eventsByDate = {};          // 'YYYY-MM-DD' → [予定・約束]
+        const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+        const weekdays = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        const MAX_ROWS = 10;
+        let rowCount = 1;
+
+        // ============================================================
+        // 月の予定を読み込む（自分の予定 + 約束）
+        // ============================================================
+        async function loadMonth() {
+            const api = await window.appReady;
+            if (!api) return;
+            const mm = String(calMonth + 1).padStart(2, '0');
+            const lastDay = new Date(calYear, calMonth + 1, 0).getDate();
+            const from = `${calYear}-${mm}-01`;
+            const to = `${calYear}-${mm}-${String(lastDay).padStart(2, '0')}`;
+            try {
+                const [own, withFriends] = await Promise.all([
+                    api.listMyEvents({ from, to }),
+                    api.listFriendEvents({ from, to })
+                ]);
+                eventsByDate = {};
+                // 断られた・取り消された約束はカレンダーには出さない（一覧ページには記録として残る）
+                const visible = [...own, ...withFriends.filter(e => e.status === 'approved' || e.status === 'pending')];
+                for (const e of visible) {
+                    (eventsByDate[e.date] = eventsByDate[e.date] || []).push(e);
+                }
+            } catch (error) {
+                console.error('Load month error:', error);
+                eventsByDate = {};
+            }
+        }
+
+        // ============================================================
+        // カレンダー描画
+        // ============================================================
+        function renderCalendar() {
+            const grid = document.getElementById('calGrid');
+            document.getElementById('calTitle').textContent = `${monthNames[calMonth]} ${calYear}`;
+
+            const first = new Date(calYear, calMonth, 1).getDay();
+            const last = new Date(calYear, calMonth + 1, 0).getDate();
+            const today = localDateStr();
+
+            let html = weekdays.map(w => `<div class="calendar-weekday">${w}</div>`).join('');
+            const prevLast = new Date(calYear, calMonth, 0).getDate();
+            for (let i = 0; i < first; i++) {
+                html += `<div class="calendar-day other-month">${prevLast - first + i + 1}</div>`;
+            }
+            for (let d = 1; d <= last; d++) {
+                const ds = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const events = eventsByDate[ds] || [];
+                const hasOwn = events.some(e => e.kind === 'own');
+                const hasFriend = events.some(e => e.kind === 'friend' && e.status === 'approved');
+
+                let cls = 'calendar-day';
+                if (ds === today) cls += ' today';
+                if (ds === selectedDate) cls += ' selected';
+
+                html += `<div class="${cls}" data-date="${ds}">${d}`;
+                if (hasOwn && hasFriend) {
+                    html += `<div style="display:flex;gap:2px;position:absolute;bottom:3px;left:50%;transform:translateX(-50%);">
+                                <div class="dot own" style="position:relative;bottom:0;margin:0;"></div>
+                                <div class="dot shared" style="position:relative;bottom:0;margin:0;"></div>
+                            </div>`;
+                } else if (hasOwn) {
+                    html += `<div class="dot own"></div>`;
+                } else if (hasFriend) {
+                    html += `<div class="dot shared"></div>`;
+                }
+                html += `</div>`;
+            }
+            const endOffset = (first + last) % 7;
+            if (endOffset > 0) {
+                for (let i = 1; i <= 7 - endOffset; i++) {
+                    html += `<div class="calendar-day other-month">${i}</div>`;
+                }
+            }
+            grid.innerHTML = html;
+        }
+
+        // ============================================================
+        // 選んだ日の予定一覧
+        // ============================================================
+        function renderEvents() {
+            const container = document.getElementById('eventList');
+            const events = (eventsByDate[selectedDate] || []).slice().sort((a, b) => a.time.localeCompare(b.time));
+            if (events.length === 0) {
+                container.innerHTML = `<div class="empty-events">📭 No events on this day</div>`;
+                return;
+            }
+            const past = selectedDate < localDateStr();
+            const myName = window.currentUser ? window.currentUser.displayName : 'Me';
+
+            container.innerHTML = events.map(e => {
+                if (e.kind === 'own') {
+                    return `
+                        <div class="event-item">
+                            <span class="event-time own">${formatTime12(e.time)}</span>
+                            <span class="event-title">${escapeHtml(e.title)}</span>
+                            <span class="event-person"><span class="avatar-icon">${escapeHtml(myName.charAt(0).toUpperCase())}</span>${escapeHtml(myName)}</span>
+                            <span class="event-status own">My Schedule</span>
+                            <button class="event-delete-btn" data-delete-own="${escapeHtml(e.id)}" title="Delete this event"><i class="bi bi-trash3"></i></button>
+                        </div>`;
+                }
+                const st = friendEventStatus(e);
+                const cls = e.status === 'approved' ? 'confirmed' : 'own';
+                return `
+                    <div class="event-item">
+                        <span class="event-time ${cls}">${formatTime12(e.time)}</span>
+                        <span class="event-title">${escapeHtml(e.title)}${e.note ? `<br><small style="color:#999;">📝 ${escapeHtml(e.note)}</small>` : ''}</span>
+                        <span class="event-person"><span class="avatar-icon">${escapeHtml((e.partnerName || '?').charAt(0).toUpperCase())}</span>${escapeHtml(e.partnerName)}</span>
+                        <span class="event-status ${cls}">${escapeHtml(st.label)}</span>
+                        <span style="display:flex;gap:4px;">${friendEventActionButtons(e, past)}</span>
+                    </div>`;
+            }).join('');
+        }
+
+        async function refresh() {
+            await loadMonth();
+            renderCalendar();
+            renderEvents();
+        }
+
+        async function changeMonth(delta) {
+            calMonth += delta;
+            if (calMonth < 0) { calMonth = 11; calYear--; }
+            if (calMonth > 11) { calMonth = 0; calYear++; }
+            await loadMonth();
+            renderCalendar();
+            renderEvents();
+        }
+
+        document.getElementById('calGrid').addEventListener('click', function(e) {
+            const day = e.target.closest('[data-date]');
+            if (!day) return;
+            selectedDate = day.dataset.date;
+            renderCalendar();
+            renderEvents();
+        });
+
+        // 予定一覧のボタン（自分の予定の削除 / 約束の操作）
+        document.getElementById('eventList').addEventListener('click', async function(e) {
+            const api = await window.appReady;
+            if (!api) return;
+            const delBtn = e.target.closest('[data-delete-own]');
+            if (delBtn) {
+                if (!confirm('Delete this event?')) return;
+                try {
+                    await api.deleteMyEvent(delBtn.dataset.deleteOwn);
+                    await refresh();
+                } catch (err) {
+                    console.error('Delete error:', err);
+                    alert('Failed to delete. Please try again.');
+                }
+                return;
+            }
+            const feBtn = e.target.closest('[data-fe-action]');
+            if (feBtn) {
+                const ev = (eventsByDate[selectedDate] || []).find(x => x.id === feBtn.dataset.feId);
+                if (await runFriendEventAction(api, feBtn.dataset.feAction, feBtn.dataset.feId, ev && ev.title)) {
+                    await refresh();
+                    await loadRequestBadge();
+                }
+            }
+        });
+
+        // ============================================================
+        // My Schedule モーダル（予定の追加）
+        // ============================================================
+        function optionList(from, to, step, selected) {
+            let html = '';
+            for (let i = from; i <= to; i += step) {
+                const v = String(i).padStart(2, '0');
+                html += `<option value="${v}" ${v === selected ? 'selected' : ''}>${v}</option>`;
+            }
+            return html;
+        }
+
+        function readRows() {
+            const rows = [];
+            for (let i = 0; i < rowCount; i++) {
+                rows.push({
+                    hour: document.getElementById(`time_hour_${i}`)?.value || '09',
+                    minute: document.getElementById(`time_minute_${i}`)?.value || '00',
+                    ampm: document.getElementById(`time_ampm_${i}`)?.value || 'AM',
+                    title: document.getElementById(`title_${i}`)?.value || ''
+                });
+            }
+            return rows;
+        }
+
+        function renderRows(rows) {
+            document.getElementById('scheduleRows').innerHTML = rows.map((r, i) => `
+                <div class="form-row">
+                    <div class="time-group">
+                        <select id="time_hour_${i}">${optionList(1, 12, 1, r.hour)}</select>
+                        <span class="time-separator">:</span>
+                        <select id="time_minute_${i}">${optionList(0, 55, 5, r.minute)}</select>
+                        <select id="time_ampm_${i}">
+                            <option value="AM" ${r.ampm === 'AM' ? 'selected' : ''}>AM</option>
+                            <option value="PM" ${r.ampm === 'PM' ? 'selected' : ''}>PM</option>
+                        </select>
+                    </div>
+                    <input type="text" class="title-input" id="title_${i}" placeholder="Event title..." maxlength="100" value="${escapeHtml(r.title)}" />
+                    ${rows.length > 1 ? `<button class="delete-row" data-remove-row="${i}"><i class="bi bi-x-circle"></i></button>` : ''}
+                </div>`).join('');
+            document.getElementById('addRowBtn').style.display = rows.length >= MAX_ROWS ? 'none' : 'block';
+        }
+
+        function nowRow() {
+            const n = new Date();
+            const h = n.getHours();
+            return {
+                hour: String(h % 12 || 12).padStart(2, '0'),
+                minute: String(Math.floor(n.getMinutes() / 5) * 5).padStart(2, '0'),
+                ampm: h >= 12 ? 'PM' : 'AM',
+                title: ''
+            };
+        }
+
+        function openScheduleModal() {
+            document.getElementById('modalDateDisplay').textContent = selectedDate;
+            document.getElementById('modalStatus').style.display = 'none';
+            rowCount = 1;
+            renderRows([nowRow()]);
+            document.getElementById('scheduleModal').classList.add('active');
+        }
+
+        function closeScheduleModal() {
+            document.getElementById('scheduleModal').classList.remove('active');
+        }
+
+        document.getElementById('scheduleRows').addEventListener('click', function(e) {
+            const btn = e.target.closest('[data-remove-row]');
+            if (!btn) return;
+            const rows = readRows();
+            rows.splice(parseInt(btn.dataset.removeRow, 10), 1);
+            rowCount = rows.length;
+            renderRows(rows);
+        });
+
+        function addRow() {
+            if (rowCount >= MAX_ROWS) return;
+            const rows = readRows();
+            rows.push({ hour: '09', minute: '00', ampm: 'AM', title: '' });
+            rowCount = rows.length;
+            renderRows(rows);
+        }
+
+        async function saveSchedules() {
+            const status = document.getElementById('modalStatus');
+            const saveBtn = document.getElementById('modalSaveBtn');
+            status.style.display = 'block';
+            status.className = 'status-msg';
+            status.textContent = '⏳ Saving...';
+
+            const rows = readRows();
+            const items = [];
+            for (let i = 0; i < rows.length; i++) {
+                const title = rows[i].title.trim();
+                if (!title) {
+                    status.className = 'status-msg error';
+                    status.textContent = `⚠️ Please enter a title for row ${i + 1}.`;
+                    return;
+                }
+                items.push({ time: to24h(rows[i].hour, rows[i].minute, rows[i].ampm), title });
+            }
+
+            saveBtn.disabled = true;
+            try {
+                const api = await window.appReady;
+                await api.addMyEvents(selectedDate, items);
+                status.className = 'status-msg success';
+                status.textContent = `✅ ${items.length} schedule(s) added!`;
+                await refresh();
+                setTimeout(closeScheduleModal, 800);
+            } catch (error) {
+                console.error('Save error:', error);
+                status.className = 'status-msg error';
+                status.textContent = '❌ Failed to save. Please try again.';
+            } finally {
+                saveBtn.disabled = false;
+            }
+        }
+
+        // ============================================================
+        // With Friend モーダル（約束の申請）
+        // ============================================================
+        async function openFriendEventModal() {
+            const api = await window.appReady;
+            if (!api) return;
+            if (selectedDate < localDateStr()) {
+                alert('📅 Please select today or a future date.');
+                return;
+            }
+            const r = nowRow();
+            document.getElementById('friendEventDate').value = selectedDate;
+            document.getElementById('friendEventDate').min = localDateStr();
+            document.getElementById('friendEventHour').value = r.hour;
+            document.getElementById('friendEventMinute').value = r.minute;
+            document.getElementById('friendEventAmpm').value = r.ampm;
+            document.getElementById('friendEventTitle').value = '';
+            document.getElementById('friendEventNote').value = '';
+            document.getElementById('friendEventStatus').style.display = 'none';
+
+            const select = document.getElementById('friendSelect');
+            select.innerHTML = `<option value="">Loading friends...</option>`;
+            document.getElementById('friendEventModal').classList.add('active');
+            try {
+                const friends = await api.listFriends();
+                select.innerHTML = friends.length === 0
+                    ? `<option value="">No friends yet - add friends first!</option>`
+                    : friends.map(f => `<option value="${escapeHtml(f.uid)}">${escapeHtml(f.displayName)}</option>`).join('');
+            } catch (error) {
+                console.error('Load friends error:', error);
+                select.innerHTML = `<option value="">Failed to load friends</option>`;
+            }
+        }
+
+        function closeFriendEventModal() {
+            document.getElementById('friendEventModal').classList.remove('active');
+        }
+
+        async function sendFriendEvent() {
+            const status = document.getElementById('friendEventStatus');
+            const sendBtn = document.getElementById('friendEventSendBtn');
+            status.style.display = 'block';
+            status.className = 'status-msg';
+
+            const friendUid = document.getElementById('friendSelect').value;
+            const date = document.getElementById('friendEventDate').value;
+            const title = document.getElementById('friendEventTitle').value.trim();
+            const note = document.getElementById('friendEventNote').value.trim();
+            const time = to24h(
+                document.getElementById('friendEventHour').value,
+                document.getElementById('friendEventMinute').value,
+                document.getElementById('friendEventAmpm').value
+            );
+
+            const fail = msg => { status.className = 'status-msg error'; status.textContent = msg; };
+            if (!friendUid) return fail('⚠️ Please select a friend.');
+            if (!date || date < localDateStr()) return fail('⚠️ Please select today or a future date.');
+            if (!title) return fail('⚠️ Please enter an event title.');
+
+            status.textContent = '⏳ Sending request...';
+            sendBtn.disabled = true;
+            try {
+                const api = await window.appReady;
+                await api.sendFriendEvent({ friendUid, date, time, title, note });
+                status.className = 'status-msg success';
+                status.textContent = '✅ Request sent! It will be confirmed when your friend accepts.';
+                await refresh();
+                setTimeout(closeFriendEventModal, 1500);
+            } catch (error) {
+                console.error('Send friend event error:', error);
+                fail('❌ Failed to send. Please reload and try again.');
+            } finally {
+                sendBtn.disabled = false;
+            }
+        }
+
+        // ============================================================
+        // 届いた約束の申請（Requests ボタン）
+        // ============================================================
+        let incomingRequests = [];
+
+        async function loadRequestBadge() {
+            const api = await window.appReady;
+            if (!api) return;
+            try {
+                incomingRequests = (await api.listIncomingEventRequests())
+                    .sort((a, b) => a.date.localeCompare(b.date));
+                const badge = document.getElementById('requestBadge');
+                badge.textContent = incomingRequests.length;
+                badge.style.display = incomingRequests.length > 0 ? 'inline' : 'none';
+            } catch (error) {
+                console.error('Load requests error:', error);
+            }
+        }
+
+        async function openFriendRequestsModal() {
+            const container = document.getElementById('friendRequestList');
+            document.getElementById('friendRequestsModal').classList.add('active');
+            container.innerHTML = '<div style="text-align:center;color:#bbb;padding:20px 0;font-size:13px;">Loading requests...</div>';
+            await loadRequestBadge();
+            const today = localDateStr();
+            if (incomingRequests.length === 0) {
+                container.innerHTML = `<div style="text-align:center;color:#bbb;padding:20px 0;font-size:13px;">📭 No pending requests</div>`;
+                return;
+            }
+            container.innerHTML = incomingRequests.map(req => `
+                <div class="request-item">
+                    <div style="display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:8px;">
+                        <div style="flex:1;">
+                            <div style="font-weight:600;font-size:15px;">${escapeHtml(req.title)}</div>
+                            <div style="font-size:13px;color:#666;">📅 ${escapeHtml(req.date)} ${formatTime12(req.time)}</div>
+                            <div style="font-size:12px;color:#888;">👤 From: ${escapeHtml(req.fromName)}</div>
+                            ${req.note ? `<div style="font-size:12px;color:#999;margin-top:4px;">📝 ${escapeHtml(req.note)}</div>` : ''}
+                        </div>
+                        <div style="display:flex;gap:6px;">${friendEventActionButtons(req, req.date < today)}</div>
+                    </div>
+                </div>`).join('');
+        }
+
+        document.getElementById('friendRequestList').addEventListener('click', async function(e) {
+            const btn = e.target.closest('[data-fe-action]');
+            if (!btn) return;
+            const api = await window.appReady;
+            const req = incomingRequests.find(r => r.id === btn.dataset.feId);
+            if (await runFriendEventAction(api, btn.dataset.feAction, btn.dataset.feId, req && req.title)) {
+                await openFriendRequestsModal();
+                await refresh();
+            }
+        });
+
+        function closeFriendRequestsModal() {
+            document.getElementById('friendRequestsModal').classList.remove('active');
+        }
+
+        // ============================================================
+        // 初期化
+        // ============================================================
+        document.addEventListener('DOMContentLoaded', async function() {
+            document.getElementById('addOwnEventBtn').addEventListener('click', openScheduleModal);
+            document.getElementById('modalCancelBtn').addEventListener('click', closeScheduleModal);
+            document.getElementById('addRowBtn').addEventListener('click', addRow);
+            document.getElementById('modalSaveBtn').addEventListener('click', saveSchedules);
+            document.getElementById('scheduleModal').addEventListener('click', function(e) {
+                if (e.target === this) closeScheduleModal();
+            });
+
+            document.getElementById('addSharedEventBtn').addEventListener('click', openFriendEventModal);
+            document.getElementById('friendEventCancelBtn').addEventListener('click', closeFriendEventModal);
+            document.getElementById('friendEventSendBtn').addEventListener('click', sendFriendEvent);
+            document.getElementById('friendEventModal').addEventListener('click', function(e) {
+                if (e.target === this) closeFriendEventModal();
+            });
+
+            document.getElementById('viewRequestsBtn').addEventListener('click', openFriendRequestsModal);
+            document.getElementById('friendRequestsCloseBtn').addEventListener('click', closeFriendRequestsModal);
+            document.getElementById('friendRequestsModal').addEventListener('click', function(e) {
+                if (e.target === this) closeFriendRequestsModal();
+            });
+
+            renderPage('Calendar', '', 'calendar');
+            renderCalendar();
+            await refresh();
+            await loadRequestBadge();
+        });
+    </script>
+</body>
+</html>

@@ -9,10 +9,10 @@
       ]
     },
     {
-      "collectionGroup": "events",
+      "collectionGroup": "friendEvents",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "sharedWith", "order": "ASCENDING" },
+        { "fieldPath": "users", "arrayConfig": "CONTAINS" },
         { "fieldPath": "date", "order": "ASCENDING" }
       ]
     }

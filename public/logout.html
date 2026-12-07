@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Logged out - Tomosche</title>
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .logout-box { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+        .logout-box h1 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+        .logout-box p { color: #888; font-size: 14px; margin-bottom: 24px; }
+        .logout-box a { background: #06C755; color: #fff; text-decoration: none; border-radius: 999px; padding: 12px 36px; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <!-- このページでは auth-guard.js を読み込まない（読み込むと自動で再ログインしてしまうため） -->
+    <div class="logout-box">
+        <h1>🌱 You have logged out</h1>
+        <p>Thank you for using Tomosche.</p>
+        <a href="/">Log in again</a>
+    </div>
+</body>
+</html>

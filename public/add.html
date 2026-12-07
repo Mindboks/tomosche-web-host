@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Friends - Tomosche</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/auth-guard.js"></script>
+    <script src="js/escape.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/template.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        .card-box { background: white; border-radius: 24px; padding: 24px 20px; text-align: center; border: 1px solid #f0f4f8; margin-top: 12px; }
+        .card-box h5 { font-weight: 600; margin-bottom: 8px; }
+        .card-box .desc { font-size: 14px; color: #888; margin-bottom: 16px; }
+        #qrcode { display: inline-block; background: white; padding: 12px; border-radius: 16px; border: 1px solid #f0f4f8; min-height: 224px; }
+        .send-btn { background: #06C755; color: white; border: none; padding: 14px; border-radius: 999px; font-size: 16px; font-weight: 600; width: 100%; margin-top: 16px; cursor: pointer; }
+        .send-btn:hover { background: #049a44; }
+        .send-btn:disabled { opacity: 0.6; }
+        .link-btn { background: none; border: none; color: #999; font-size: 12px; text-decoration: underline; margin-top: 12px; cursor: pointer; }
+        .status-msg { margin-top: 16px; padding: 12px; border-radius: 12px; text-align: center; display: none; font-weight: 600; }
+        .status-msg.success { display: block; background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+        .status-msg.error { display: block; background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+        .status-msg.info { display: block; background: #e3f2fd; color: #1565c0; border: 1px solid #90caf9; }
+        .inviter-avatar { width: 72px; height: 72px; border-radius: 50%; margin: 0 auto 12px; background: #e8f5e9; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #2e7d32; overflow: hidden; }
+        .inviter-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .section-title { font-weight: 600; font-size: 14px; color: #333; margin: 20px 0 8px; }
+        .person-row { display: flex; align-items: center; gap: 12px; background: white; border: 1px solid #f0f4f8; border-radius: 16px; padding: 10px 14px; margin-bottom: 8px; }
+        .person-row .avatar { width: 40px; height: 40px; border-radius: 50%; background: #e8f5e9; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #2e7d32; overflow: hidden; flex-shrink: 0; }
+        .person-row .avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .person-row .name { flex: 1; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .person-row button { padding: 4px 12px; border: none; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .empty-note { color: #bbb; font-size: 13px; text-align: center; padding: 8px 0; }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="container py-3">
+            <div class="d-flex align-items-center mb-2">
+                <button class="back-btn" onclick="history.back()"><i class="bi bi-arrow-left"></i></button>
+                <h1 class="page-title">Friends</h1>
+            </div>
+
+            <!-- 招待リンク / QR から開いたとき -->
+            <div class="card-box" id="inviteCard" style="display:none;">
+                <div class="inviter-avatar" id="inviterAvatar"></div>
+                <h5 id="inviterName"></h5>
+                <p class="desc">invited you to be friends on Tomosche.</p>
+                <button class="send-btn" id="sendRequestBtn"><i class="bi bi-person-plus me-2"></i>Send Friend Request</button>
+                <div class="status-msg" id="inviteStatus"></div>
+            </div>
+
+            <!-- 自分の QR -->
+            <div class="card-box">
+                <h5>Invite via QR Code</h5>
+                <p class="desc">Have your friend scan this QR code</p>
+                <div id="qrcode"></div>
+                <button class="send-btn" id="shareBtn"><i class="bi bi-line me-2"></i>Send via LINE</button>
+                <p class="desc" style="font-size:12px;margin:12px 0 0;">Your friend will send you a request. You become friends when you accept it.</p>
+                <button class="link-btn" id="resetQrBtn">Make a new QR code (the old one will stop working)</button>
+            </div>
+
+            <div class="section-title">👋 Friend Requests</div>
+            <div id="incomingList"><div class="empty-note">Loading...</div></div>
+
+            <div class="section-title">⏳ Waiting for Reply</div>
+            <div id="outgoingList"><div class="empty-note">Loading...</div></div>
+
+            <div class="section-title" id="friends">👥 My Friends</div>
+            <div id="friendList"><div class="empty-note">Loading...</div></div>
+        </div>
+    </div>
+
+    <script>
+        let inviteUrl = '';
+        let currentInvite = null;
+
+        function showStatus(message, type) {
+            const el = document.getElementById('inviteStatus');
+            el.textContent = message;
+            el.className = 'status-msg ' + type;
+        }
+
+        function personRow(name, pictureUrl, buttonsHtml) {
+            return `
+                <div class="person-row">
+                    <div class="avatar">${avatarHtml(name, pictureUrl)}</div>
+                    <div class="name">${escapeHtml(name)}</div>
+                    ${buttonsHtml}
+                </div>`;
+        }
+
+        function button(label, color, attrs) {
+            return `<button type="button" style="background:${color};" ${attrs}>${label}</button>`;
+        }
+
+        // ============================================================
+        // 自分の QR コード（招待コード方式）
+        // ============================================================
+        function drawQr(code) {
+            // LIFF の URL にすると、LINE で読み取ったときにアプリ内でそのまま開く
+            inviteUrl = `https://liff.line.me/${getLiffId()}/add.html?invite=${code}`;
+            const box = document.getElementById('qrcode');
+            box.innerHTML = '';
+            new QRCode(box, { text: inviteUrl, width: 200, height: 200 });
+        }
+
+        async function loadMyQr() {
+            const api = await window.appReady;
+            if (!api) return;
+            try {
+                drawQr(await api.getOrCreateMyInvite());
+            } catch (error) {
+                console.error('Invite error:', error);
+                document.getElementById('qrcode').textContent = 'Failed to create QR code';
+            }
+        }
+
+        document.getElementById('resetQrBtn').addEventListener('click', async function() {
+            if (!confirm('Make a new QR code?\nThe old QR code and invite links will stop working.')) return;
+            const api = await window.appReady;
+            try {
+                drawQr(await api.resetMyInvite());
+                alert('✅ New QR code is ready.');
+            } catch (error) {
+                console.error('Reset invite error:', error);
+                alert('Failed. Please try again.');
+            }
+        });
+
+        document.getElementById('shareBtn').addEventListener('click', async function() {
+            if (!inviteUrl) return;
+            const text = `🌱 Let's be friends on Tomosche!\n${inviteUrl}`;
+            try {
+                if (liff.isApiAvailable('shareTargetPicker')) {
+                    await liff.shareTargetPicker([{ type: 'text', text }]);
+                    return;
+                }
+                if (navigator.share) {
+                    await navigator.share({ text });
+                    return;
+                }
+                await navigator.clipboard.writeText(inviteUrl);
+                alert('📋 Invite link copied! Paste it in a LINE chat.');
+            } catch (error) {
+                console.warn('Share error:', error);
+            }
+        });
+
+        // ============================================================
+        // 招待リンクから開いたとき：相手を確認してから申請する
+        // ============================================================
+        async function handleInvite() {
+            const params = new URLSearchParams(window.location.search);
+            const code = params.get('invite');
+            const card = document.getElementById('inviteCard');
+
+            if (params.get('friendId')) {
+                card.style.display = 'block';
+                document.getElementById('sendRequestBtn').style.display = 'none';
+                document.getElementById('inviterName').textContent = 'This invite link is outdated';
+                showStatus('Please ask your friend for a new QR code.', 'info');
+                return;
+            }
+            if (!code) return;
+
+            const api = await window.appReady;
+            if (!api) return;
+            card.style.display = 'block';
+            try {
+                currentInvite = await api.getInvite(code);
+            } catch (error) {
+                console.error('Get invite error:', error);
+            }
+            if (!currentInvite) {
+                document.getElementById('sendRequestBtn').style.display = 'none';
+                document.getElementById('inviterName').textContent = 'Invite not found';
+                showStatus('This QR code is no longer valid. Please ask your friend for a new one.', 'error');
+                return;
+            }
+            document.getElementById('inviterAvatar').innerHTML = avatarHtml(currentInvite.ownerName, currentInvite.ownerPicture);
+            document.getElementById('inviterName').textContent = currentInvite.ownerName;
+            if (currentInvite.ownerId === api.uid()) {
+                document.getElementById('sendRequestBtn').style.display = 'none';
+                showStatus('This is your own QR code.', 'info');
+            }
+        }
+
+        document.getElementById('sendRequestBtn').addEventListener('click', async function() {
+            if (!currentInvite) return;
+            const api = await window.appReady;
+            this.disabled = true;
+            try {
+                const { result } = await api.sendFriendRequest(currentInvite);
+                const name = currentInvite.ownerName;
+                const messages = {
+                    sent: [`✅ Request sent to ${name}! You will be friends when they accept.`, 'success'],
+                    pending: [`You have already sent a request to ${name}. Please wait for a reply.`, 'info'],
+                    already: [`${name} is already your friend! 🎉`, 'info'],
+                    approved: [`🎉 You and ${name} are now friends!`, 'success'],
+                    self: ['This is your own QR code.', 'info']
+                };
+                showStatus(...(messages[result] || ['Done.', 'info']));
+                this.style.display = 'none';
+                await loadLists();
+            } catch (error) {
+                console.error('Send friend request error:', error);
+                showStatus('❌ Failed to send the request. Please try again.', 'error');
+                this.disabled = false;
+            }
+        });
+
+        // ============================================================
+        // 申請・友達の一覧
+        // ============================================================
+        async function loadLists() {
+            const api = await window.appReady;
+            if (!api) return;
+            try {
+                const [incoming, outgoing, friends] = await Promise.all([
+                    api.listIncomingFriendRequests(),
+                    api.listOutgoingFriendRequests(),
+                    api.listFriends()
+                ]);
+                document.getElementById('incomingList').innerHTML = incoming.length === 0
+                    ? '<div class="empty-note">No requests</div>'
+                    : incoming.map(r => personRow(r.fromName, r.fromPicture,
+                        button('Accept', '#06C755', `data-act="approve" data-uid="${escapeHtml(r.fromUserId)}"`) +
+                        button('Decline', '#e53935', `data-act="reject" data-uid="${escapeHtml(r.fromUserId)}"`))).join('');
+
+                // 送った申請は相手の名前を読めない（友達になる前は users を読めない）ため、件数だけ表示
+                document.getElementById('outgoingList').innerHTML = outgoing.length === 0
+                    ? '<div class="empty-note">No requests</div>'
+                    : outgoing.map((r, i) => personRow(`Request ${i + 1}`, null,
+                        button('Withdraw', '#999', `data-act="withdraw" data-uid="${escapeHtml(r.toUserId)}"`))).join('');
+
+                document.getElementById('friendList').innerHTML = friends.length === 0
+                    ? '<div class="empty-note">No friends yet. Share your QR code!</div>'
+                    : friends.map(f => personRow(f.displayName, f.pictureUrl,
+                        button('Remove', '#bbb', `data-act="unfriend" data-uid="${escapeHtml(f.uid)}" data-name="${escapeHtml(f.displayName)}"`))).join('');
+            } catch (error) {
+                console.error('Load lists error:', error);
+            }
+        }
+
+        document.querySelector('.app-container').addEventListener('click', async function(e) {
+            const btn = e.target.closest('[data-act]');
+            if (!btn) return;
+            const api = await window.appReady;
+            const uid = btn.dataset.uid;
+            const questions = {
+                approve: 'Become friends?',
+                reject: 'Decline this friend request?',
+                withdraw: 'Withdraw this friend request?',
+                unfriend: `Remove ${btn.dataset.name || 'this friend'} from your friends?\nYour past plans will stay in your schedule list.`
+            };
+            if (!confirm(questions[btn.dataset.act])) return;
+            try {
+                if (btn.dataset.act === 'approve') await api.respondFriendRequest(uid, true);
+                if (btn.dataset.act === 'reject') await api.respondFriendRequest(uid, false);
+                if (btn.dataset.act === 'withdraw') await api.withdrawFriendRequest(uid);
+                if (btn.dataset.act === 'unfriend') await api.unfriend(uid);
+                await loadLists();
+            } catch (error) {
+                console.error('Friend action error:', error);
+                alert('Failed. Please reload and try again.');
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', function() {
+            renderPage('Friends', '', 'add');
+            handleInvite();
+            loadMyQr();
+            loadLists();
+        });
+    </script>
+</body>
+</html>

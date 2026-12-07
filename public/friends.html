@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Schedule List - Tomosche</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/auth-guard.js"></script>
+    <script src="js/escape.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/template.js"></script>
+    <style>
+        .container.py-3 { padding: 16px 12px !important; max-width: 100% !important; }
+        .friend-item {
+            display: flex;
+            align-items: stretch;
+            padding: 12px 0;
+            border-bottom: 1px solid #f0f4f8;
+            gap: 12px;
+            width: 100%;
+        }
+        .friend-item:last-child { border-bottom: none; }
+        .event-date-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-width: 60px;
+            flex-shrink: 0;
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 8px 12px;
+        }
+        .event-date-day { font-size: 22px; font-weight: 700; color: #333; line-height: 1.2; }
+        .event-date-month { font-size: 12px; color: #888; font-weight: 600; text-transform: uppercase; }
+        .event-date-time { font-size: 13px; color: #06C755; font-weight: 600; margin-top: 2px; }
+        .event-info-area { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 4px 0; }
+        .event-title { font-size: 16px; font-weight: 600; color: #333; line-height: 1.3; }
+        .event-person { font-size: 13px; color: #888; margin-top: 2px; }
+        .event-person .person-name { font-weight: 500; color: #555; }
+        .event-status-badge { display: inline-block; font-size: 10px; padding: 1px 10px; border-radius: 999px; font-weight: 600; margin-top: 4px; }
+        .event-status-badge.own { background: #e3f2fd; color: #1565c0; }
+        .event-status-badge.shared { background: #fff3e0; color: #e65100; }
+        .event-status-badge.confirmed { background: #e8f5e9; color: #2e7d32; }
+        .event-status-badge.pending { background: #fff3e0; color: #e65100; }
+        .event-status-badge.muted { background: #f0f0f0; color: #888; }
+        .event-actions-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            flex-shrink: 0;
+            min-width: 44px;
+        }
+        .friend-avatar-small {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 16px;
+            color: #2e7d32;
+            background: #e8f5e9;
+            border: 2px solid white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .friend-avatar-small img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .friend-avatar-small.me { background: #e3f2fd; color: #1565c0; }
+        .btn-delete-event {
+            background: none;
+            border: none;
+            color: #ccc;
+            font-size: 16px;
+            cursor: pointer;
+            padding: 4px;
+            transition: all 0.2s;
+            border-radius: 50%;
+        }
+        .btn-delete-event:hover { color: #e53935; background: rgba(229, 57, 53, 0.08); }
+        .empty-state { text-align: center; padding: 48px 20px; color: #999; }
+        .empty-state i { font-size: 56px; color: #ddd; display: block; margin-bottom: 16px; }
+        .empty-state p { font-size: 14px; margin-bottom: 4px; }
+        .empty-state .sub { font-size: 12px; color: #bbb; }
+        .empty-state .btn-add {
+            display: inline-block;
+            margin-top: 16px;
+            background: #06C755;
+            color: white;
+            padding: 10px 32px;
+            border-radius: 999px;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .sort-bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+        .sort-bar button {
+            padding: 6px 14px;
+            border-radius: 999px;
+            border: 1px solid #ddd;
+            background: white;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .sort-bar button.active { background: #06C755; color: white; border-color: #06C755; }
+        .sort-bar button:hover:not(.active) { background: #f5f5f5; }
+        .friend-count-badge {
+            background: #e8f5e9;
+            color: #2e7d32;
+            padding: 2px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-left: 8px;
+        }
+        /* モーダルスタイル */
+        .schedule-modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .schedule-modal-overlay.active { display: flex; }
+        .schedule-modal {
+            background: white;
+            border-radius: 24px;
+            max-width: 600px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .schedule-modal h3 { font-weight: 700; margin-bottom: 4px; }
+        .schedule-modal .subtitle { color: #888; font-size: 14px; margin-bottom: 20px; }
+        .schedule-modal .modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+        .schedule-modal .modal-actions button {
+            flex: 1;
+            padding: 12px;
+            border-radius: 999px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            font-size: 15px;
+        }
+        .schedule-modal .btn-cancel { background: #f0f4f8; color: #666; }
+        .request-item {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 10px;
+            border: 1px solid #e9ecef;
+        }
+        .request-item:last-child { margin-bottom: 0; }
+        .request-item .request-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+        @media (max-width: 480px) {
+            .event-date-day { font-size: 18px; }
+            .event-date-area { min-width: 50px; padding: 6px 8px; }
+            .event-title { font-size: 14px; }
+            .friend-avatar-small { width: 34px; height: 34px; font-size: 14px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="container py-3" id="friendsContent">
+            <div class="d-flex align-items-center mb-3">
+                <button class="back-btn" onclick="history.back()"><i class="bi bi-arrow-left"></i></button>
+                <h1 class="page-title" style="font-size:clamp(1.2rem, 4vw, 1.6rem);">Schedule List</h1>
+                <span class="friend-count-badge" id="eventCount">0</span>
+            </div>
+
+            <div class="sort-bar">
+                <button class="active" data-sort="date" onclick="setSort('date')">📅 Date</button>
+                <button data-sort="name" onclick="setSort('name')">👤 Name</button>
+                <button id="refreshBtn" onclick="loadAllData()" style="margin-left:auto;border-color:#2196f3;color:#2196f3;">🔄 Refresh</button>
+            </div>
+
+            <div id="scheduleList"></div>
+        </div>
+    </div>
+
+    <script>
+        let allItems = [];
+        let currentSort = 'date';
+        let sortDirection = 'asc';
+
+        // ============================================================
+        // 自分の予定 + 約束（成立・申請中・断られた・キャンセルも記録として表示）
+        // ============================================================
+        async function loadAllData() {
+            const container = document.getElementById('scheduleList');
+            container.innerHTML = '<div style="text-align:center;color:#bbb;padding:20px 0;">Loading...</div>';
+            const api = await window.appReady;
+            if (!api) return;
+            try {
+                const [own, withFriends, friends] = await Promise.all([
+                    api.listMyEvents(),
+                    api.listFriendEvents(),
+                    api.listFriends()
+                ]);
+                const pictures = new Map(friends.map(f => [f.uid, f.pictureUrl]));
+                const me = window.currentUser || { displayName: 'Me', pictureUrl: null };
+
+                allItems = [
+                    ...own.map(e => ({
+                        ...e,
+                        displayName: me.displayName,
+                        pictureUrl: me.pictureUrl,
+                        isMe: true,
+                        statusLabel: 'My Schedule',
+                        statusClass: 'own'
+                    })),
+                    ...withFriends.map(e => {
+                        const st = friendEventStatus(e);
+                        return {
+                            ...e,
+                            displayName: e.partnerName || 'Friend',
+                            pictureUrl: pictures.get(e.partnerUid) || null,
+                            isMe: false,
+                            statusLabel: st.label,
+                            statusClass: st.cls
+                        };
+                    })
+                ];
+                document.getElementById('eventCount').textContent = allItems.length;
+                applySortAndRender();
+            } catch (error) {
+                console.error('Load schedule error:', error);
+                container.innerHTML = `<div class="empty-state"><i class="bi bi-exclamation-triangle"></i><p>Failed to load schedule</p></div>`;
+            }
+        }
+
+        // ============================================================
+        // 並べ替え
+        // ============================================================
+        function setSort(type) {
+            if (currentSort === type) {
+                sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+            } else {
+                currentSort = type;
+                sortDirection = 'asc';
+            }
+            document.querySelectorAll('.sort-bar button[data-sort]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.sort === type);
+            });
+            applySortAndRender();
+        }
+
+        function applySortAndRender() {
+            const dir = sortDirection === 'asc' ? 1 : -1;
+            const sorted = [...allItems].sort((a, b) => currentSort === 'name'
+                ? dir * a.displayName.localeCompare(b.displayName)
+                : dir * (a.date + a.time).localeCompare(b.date + b.time));
+            renderList(sorted);
+        }
+
+        // ============================================================
+        // 表示
+        // ============================================================
+        function renderList(items) {
+            const container = document.getElementById('scheduleList');
+            if (items.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <i class="bi bi-calendar3"></i>
+                        <p>No schedule yet</p>
+                        <p class="sub">Add your schedule from the Calendar page</p>
+                        <a href="calendar.html" class="btn-add">Go to Calendar</a>
+                    </div>`;
+                return;
+            }
+            const today = localDateStr();
+            container.innerHTML = items.map(ev => {
+                const [, m, d] = ev.date.split('-');
+                const past = ev.date < today;
+                const actions = ev.kind === 'own'
+                    ? `<button class="btn-delete-event" data-delete-own="${escapeHtml(ev.id)}" title="Delete event"><i class="bi bi-trash3"></i></button>`
+                    : `<div style="display:flex;flex-direction:column;gap:4px;">${friendEventActionButtons(ev, past)}</div>`;
+                return `
+                    <div class="friend-item" style="${ev.statusClass === 'muted' ? 'opacity:0.55;' : ''}">
+                        <div class="event-date-area">
+                            <div class="event-date-day">${parseInt(d, 10)}</div>
+                            <div class="event-date-month">${MONTH_SHORT[parseInt(m, 10) - 1] || '---'}</div>
+                            <div class="event-date-time">${formatTime12(ev.time)}</div>
+                        </div>
+                        <div class="event-info-area">
+                            <div class="event-title">${escapeHtml(ev.title)}</div>
+                            <div class="event-person">
+                                👤 <span class="person-name">${escapeHtml(ev.displayName)}</span>${ev.isMe ? ' (My)' : ''}
+                            </div>
+                            ${ev.note ? `<div style="font-size:12px;color:#999;">📝 ${escapeHtml(ev.note)}</div>` : ''}
+                            <span class="event-status-badge ${ev.statusClass}">${escapeHtml(ev.statusLabel)}</span>
+                        </div>
+                        <div class="event-actions-area">
+                            <div class="friend-avatar-small ${ev.isMe ? 'me' : ''}">${avatarHtml(ev.displayName, ev.pictureUrl)}</div>
+                            ${actions}
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        // ボタン（自分の予定の削除 / 約束の操作）
+        document.getElementById('scheduleList').addEventListener('click', async function(e) {
+            const api = await window.appReady;
+            if (!api) return;
+            const delBtn = e.target.closest('[data-delete-own]');
+            if (delBtn) {
+                const item = allItems.find(x => x.id === delBtn.dataset.deleteOwn);
+                if (!confirm(`Delete "${item ? item.title : 'this event'}"?`)) return;
+                try {
+                    await api.deleteMyEvent(delBtn.dataset.deleteOwn);
+                    await loadAllData();
+                } catch (err) {
+                    console.error('Delete error:', err);
+                    alert('Failed to delete. Please try again.');
+                }
+                return;
+            }
+            const feBtn = e.target.closest('[data-fe-action]');
+            if (feBtn) {
+                const item = allItems.find(x => x.id === feBtn.dataset.feId);
+                if (await runFriendEventAction(api, feBtn.dataset.feAction, feBtn.dataset.feId, item && item.title)) {
+                    await loadAllData();
+                }
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', function() {
+            renderPage('Schedule List', '', 'friends');
+            loadAllData();
+        });
+    </script>
+</body>
+</html>
