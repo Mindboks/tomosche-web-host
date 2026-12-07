@@ -12,7 +12,7 @@ const LIFF_IDS = {
     'tomosche.com': '2010384200-BS1cr2CR',
     'www.tomosche.com': '2010384200-BS1cr2CR'
 };
-const TEST_LIFF_ID = 'ここにテスト用LIFFアプリのLIFF IDを入れる';
+const TEST_LIFF_ID = '2010384200-BS1cr2CR';
 
 function getLiffId() {
     return LIFF_IDS[location.hostname] || TEST_LIFF_ID;

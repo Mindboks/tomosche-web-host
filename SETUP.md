@@ -7,7 +7,7 @@ public/            … 公開するファイル（HTML / CSS / JS / 画像）。
   js/api.js        … Firebase の初期化と Firestore の読み書き（設定はここ1か所）
   js/auth-guard.js … LINE ログイン → Firebase サインイン（サインイン済みなら Cloud Functions を省略）
   js/config.js     … バージョン、LIFF ID（ドメインごとに切り替え）
-functions/         … Cloud Functions（ログイン用の verifyLineTokenV2 だけ。東京リージョン）
+functions/         … Cloud Functions（ログイン用の verifyLineToken だけ。東京リージョン）
 firestore.rules    … セキュリティルール
 firestore.indexes.json … 検索用インデックス
 firebase.json      … Firebase の設定（Hosting / Functions / Firestore）
@@ -57,12 +57,13 @@ firebase.json      … Firebase の設定（Hosting / Functions / Firestore）
 ```
 cd C:\development\claudeProject1
 firebase deploy --only firestore:rules,firestore:indexes
-firebase deploy --only functions
+firebase deploy --only functions:verifyLineToken
 firebase deploy --only hosting
 ```
 
-- functions のデプロイで「us-central1 の古い関数を削除しますか？」と聞かれたら、
-  **本番切り替えが終わるまでは No**（Render 版がまだ古い関数を使っているため）
+- PowerShell では `firebase` が実行ポリシーで止まるため `firebase.cmd` と打つ
+- us-central1 に古い関数が残っている間は、`--only functions` だと削除確認で止まるので
+  `--only functions:verifyLineToken` と関数名まで指定する
 - インデックスの作成には数分かかります（その間は一部の画面でエラーになります）
 - テストデータは移行しません。Firebase コンソールの Firestore から、古い
   friendships / friendRequests / friendEvents / events / calendarShares を削除してください
@@ -72,4 +73,5 @@ firebase deploy --only hosting
 1. Firebase コンソール → Hosting →「カスタムドメインを追加」で `tomosche.com` を追加し、表示される DNS 設定をドメイン管理会社で行う
 2. LINE Developers で本番 LIFF アプリのエンドポイントURLを `https://tomosche.com/` に変更
 3. 動作確認ができたら Render を停止
-4. `firebase deploy --only functions` を再実行し、古い関数（us-central1 の verifyLineTokenV2 / addFriendV2 / sendFriendEvent / saveMySchedule / submitFeedback / healthCheck）の削除に Yes と答える
+4. 古い関数（us-central1 の verifyLineTokenV2 / addFriendV2 / sendFriendEvent / saveMySchedule / submitFeedback / healthCheck）を削除する
+   （Firebase コンソール → Functions で各関数の「︙」→ 削除、または `firebase.cmd functions:delete 関数名 --region us-central1`）

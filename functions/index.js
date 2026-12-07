@@ -13,7 +13,7 @@ admin.initializeApp();
 setGlobalOptions({ region: 'asia-northeast1', maxInstances: 10 });
 
 // Firebase Hosting の /api/verifyLineToken から呼ばれる（同じドメインなので CORS 不要）
-exports.verifyLineTokenV2 = onRequest(async (req, res) => {
+exports.verifyLineToken = onRequest(async (req, res) => {
     if (req.method !== 'POST') {
         res.status(405).json({ error: 'Method Not Allowed' });
         return;
