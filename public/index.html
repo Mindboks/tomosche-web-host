@@ -230,38 +230,50 @@
         // 友達一覧
         // ============================================================
         async function loadFriends() {
-            const container = document.getElementById('avatars');
+            const cached = readCache('friends');
+            if (cached) renderFriends(cached);
             const api = await window.appReady;
             if (!api) return;
             try {
                 const friends = await api.listFriends();
-                const addHtml = `
-                    <a href="add.html" class="avatar-item">
-                        <div class="avatar-circle avatar-add"><i class="bi bi-plus"></i></div>
-                        <span class="avatar-name">Add</span>
-                    </a>`;
-                if (friends.length === 0) {
-                    container.innerHTML = `<div class="avatar-empty"><i class="bi bi-people"></i>No friends added yet</div>` + addHtml;
-                    return;
-                }
-                container.innerHTML = friends.map(fr => {
-                    const shortName = fr.displayName.length > 8 ? fr.displayName.substring(0, 8) + '...' : fr.displayName;
-                    return `
-                        <a href="add.html#friends" class="avatar-item" title="${escapeHtml(fr.displayName)}">
-                            <div class="avatar-circle">${avatarHtml(fr.displayName, fr.pictureUrl)}</div>
-                            <span class="avatar-name">${escapeHtml(shortName)}</span>
-                        </a>`;
-                }).join('') + addHtml;
+                writeCache('friends', friends);
+                renderFriends(friends);
             } catch (error) {
                 console.error('Load friends error:', error);
-                container.innerHTML = `<div class="avatar-empty"><i class="bi bi-people"></i>Failed to load friends</div>`;
+                if (!cached) document.getElementById('avatars').innerHTML = `<div class="avatar-empty"><i class="bi bi-people"></i>Failed to load friends</div>`;
             }
+        }
+
+        function renderFriends(friends) {
+            const container = document.getElementById('avatars');
+            const addHtml = `
+                <a href="add.html" class="avatar-item">
+                    <div class="avatar-circle avatar-add"><i class="bi bi-plus"></i></div>
+                    <span class="avatar-name">Add</span>
+                </a>`;
+            if (friends.length === 0) {
+                container.innerHTML = `<div class="avatar-empty"><i class="bi bi-people"></i>No friends added yet</div>` + addHtml;
+                return;
+            }
+            container.innerHTML = friends.map(fr => {
+                const shortName = fr.displayName.length > 8 ? fr.displayName.substring(0, 8) + '...' : fr.displayName;
+                return `
+                    <a href="add.html#friends" class="avatar-item" title="${escapeHtml(fr.displayName)}">
+                        <div class="avatar-circle">${avatarHtml(fr.displayName, fr.pictureUrl)}</div>
+                        <span class="avatar-name">${escapeHtml(shortName)}</span>
+                    </a>`;
+            }).join('') + addHtml;
         }
 
         // ============================================================
         // 届いている申請（友達申請 + 約束の申請）
         // ============================================================
         async function loadRequests() {
+            const cached = readCache('home_requests');
+            if (cached && currentEventRequests.length === 0) {
+                currentEventRequests = cached.eventRequests;
+                renderRequests(cached.friendRequests, currentEventRequests);
+            }
             const api = await window.appReady;
             if (!api) return;
             try {
@@ -270,6 +282,7 @@
                     api.listIncomingEventRequests()
                 ]);
                 currentEventRequests = eventRequests.sort((a, b) => a.date.localeCompare(b.date));
+                writeCache('home_requests', { friendRequests, eventRequests: currentEventRequests });
                 renderRequests(friendRequests, currentEventRequests);
             } catch (error) {
                 console.error('Load requests error:', error);
@@ -387,11 +400,13 @@
         // これからの予定（自分の予定 + 成立した約束）
         // ============================================================
         async function loadUpcomingEvents() {
-            const container = document.getElementById('todayList');
+            const today = localDateStr();
+            const cached = readCache('upcoming');
+            // 保存分のうち、もう過ぎた日の予定は出さない
+            if (cached) renderUpcoming(cached.filter(e => e.date >= today));
             const api = await window.appReady;
             if (!api) return;
             try {
-                const today = localDateStr();
                 const [own, withFriends] = await Promise.all([
                     api.listMyEvents({ from: today }),
                     api.listFriendEvents({ from: today })
@@ -401,27 +416,33 @@
                     ...withFriends.filter(e => e.status === 'approved')
                         .map(e => ({ date: e.date, time: e.time, title: e.title, person: e.partnerName }))
                 ].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-
-                if (events.length === 0) {
-                    container.innerHTML = `<div style="text-align:center;color:#bbb;padding:16px 0;font-size:14px;">📭 No upcoming events</div>`;
-                    return;
-                }
-                container.innerHTML = events.slice(0, 5).map(e => {
-                    const d = e.date.split('-');
-                    const dayLabel = e.date === today ? 'Today' : `${MONTH_SHORT[parseInt(d[1], 10) - 1]} ${parseInt(d[2], 10)}`;
-                    return `
-                        <div class="today-item">
-                            <span class="today-time">${escapeHtml(dayLabel)} ${formatTime12(e.time)}</span>
-                            <span class="today-title">${escapeHtml(e.title)}</span>
-                            <span class="today-person">👤 ${escapeHtml(e.person)}</span>
-                        </div>`;
-                }).join('');
-                if (events.length > 5) {
-                    container.innerHTML += `<div style="text-align:right;font-size:12px;color:#999;padding-top:4px;">+ ${events.length - 5} more...</div>`;
-                }
+                writeCache('upcoming', events);
+                renderUpcoming(events);
             } catch (error) {
                 console.error('Load upcoming error:', error);
-                container.innerHTML = `<div style="text-align:center;color:#bbb;padding:16px 0;font-size:14px;">Failed to load</div>`;
+                if (!cached) document.getElementById('todayList').innerHTML = `<div style="text-align:center;color:#bbb;padding:16px 0;font-size:14px;">Failed to load</div>`;
+            }
+        }
+
+        function renderUpcoming(events) {
+            const container = document.getElementById('todayList');
+            const today = localDateStr();
+            if (events.length === 0) {
+                container.innerHTML = `<div style="text-align:center;color:#bbb;padding:16px 0;font-size:14px;">📭 No upcoming events</div>`;
+                return;
+            }
+            container.innerHTML = events.slice(0, 5).map(e => {
+                const d = e.date.split('-');
+                const dayLabel = e.date === today ? 'Today' : `${MONTH_SHORT[parseInt(d[1], 10) - 1]} ${parseInt(d[2], 10)}`;
+                return `
+                    <div class="today-item">
+                        <span class="today-time">${escapeHtml(dayLabel)} ${formatTime12(e.time)}</span>
+                        <span class="today-title">${escapeHtml(e.title)}</span>
+                        <span class="today-person">👤 ${escapeHtml(e.person)}</span>
+                    </div>`;
+            }).join('');
+            if (events.length > 5) {
+                container.innerHTML += `<div style="text-align:right;font-size:12px;color:#999;padding-top:4px;">+ ${events.length - 5} more...</div>`;
             }
         }
 

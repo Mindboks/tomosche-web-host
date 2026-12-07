@@ -2,7 +2,7 @@
 // Tomosche 設定
 // auth-guard.js より前に読み込むこと
 // ================================================================
-const APP_VERSION = '1.2.0.0';
+const APP_VERSION = '1.2.1.0';
 const APP_NAME = 'Tomosche';
 
 // LIFF ID はドメインごとに切り替える

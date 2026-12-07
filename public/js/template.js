@@ -80,49 +80,46 @@ function renderPage(title, content, activeNav) {
     const vEl = document.getElementById('versionDisplay');
     if (vEl) vEl.textContent = getFullVersion();
 
-    if (window.liffReadyPromise) {
-        window.liffReadyPromise.then(() => {
-            updateProfileDisplay();
-        }).catch(() => {
-            updateProfileDisplay();
-        });
-    } else {
-        updateProfileDisplay();
-    }
+    updateProfileDisplay();
     bindHeaderFooterEvents();
 }
 
-async function updateProfileDisplay() {
+// 名前とアイコンを表示する。前回の情報があれば先に出し、LINE の確認後に最新へ置き換える
+function paintProfile(user) {
     const nameEl = document.getElementById('userNameDisplay');
     const iconEl = document.getElementById('profileIcon');
-    
     if (!nameEl) return;
+    if (!user || !user.displayName) {
+        nameEl.textContent = 'Guest';
+        return;
+    }
+    nameEl.textContent = user.displayName;
+    if (!iconEl) return;
+    // 画像URLは innerHTML に入れず、img 要素の src に代入する
+    const pictureUrl = safeImageUrl(user.pictureUrl);
+    const current = iconEl.querySelector('img');
+    if (pictureUrl && current) {
+        if (current.src !== pictureUrl) current.src = pictureUrl;
+        return;
+    }
+    const defaultIcon = iconEl.querySelector('i.bi-person-circle');
+    if (pictureUrl && defaultIcon) {
+        const img = document.createElement('img');
+        img.src = pictureUrl;
+        img.alt = '';
+        img.style.cssText = 'width:32px;height:32px;border-radius:50%;object-fit:cover;border:2px solid #06C755;';
+        defaultIcon.replaceWith(img);
+    }
+}
 
+async function updateProfileDisplay() {
+    if (window.currentUser) paintProfile(window.currentUser);
     try {
-        if (window.liffReadyPromise) {
-            await window.liffReadyPromise;
-        }
-        
-        if (window.currentUser && window.currentUser.displayName) {
-            nameEl.textContent = window.currentUser.displayName;
-
-            // 画像URLは innerHTML に入れず、img 要素の src に代入する
-            const pictureUrl = safeImageUrl(window.currentUser.pictureUrl);
-            const defaultIcon = iconEl ? iconEl.querySelector('i.bi-person-circle') : null;
-            if (pictureUrl && defaultIcon) {
-                const img = document.createElement('img');
-                img.src = pictureUrl;
-                img.alt = '';
-                img.style.cssText = 'width:32px;height:32px;border-radius:50%;object-fit:cover;border:2px solid #06C755;';
-                defaultIcon.replaceWith(img);
-            }
-        } else {
-            nameEl.textContent = 'Guest';
-        }
+        if (window.liffReadyPromise) await window.liffReadyPromise;
     } catch (e) {
         console.error('Profile display error:', e);
-        nameEl.textContent = 'Guest';
     }
+    paintProfile(window.currentUser);
 }
 
 function toggleMorePopup() {

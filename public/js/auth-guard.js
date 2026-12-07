@@ -7,19 +7,72 @@
 // 各ページでは次のように使う：
 //   const api = await window.appReady;   // js/api.js（失敗時は null）
 //   if (!api) return;
+//
+// 速く表示するための工夫
+//   - ページは隠さずにすぐ表示し、前回のデータ（端末に保存した分）を先に出す
+//   - LINE の初期化と Firebase の読み込みを同時に進める
 // ================================================================
 
-window.currentUser = null;
-document.documentElement.style.visibility = 'hidden';
-
 const AUTH_RETRY_KEY = 'tomosche_auth_retry_count';
+const LAST_UID_KEY = 'tomosche_last_uid';
+const CACHE_PREFIX = 'tomosche_cache_';
+
+// ------------------------------------------------------------
+// 端末に保存する前回のデータ（ログイン中のユーザーごと）
+// ------------------------------------------------------------
+function cacheStorageKey(key) {
+    const u = localStorage.getItem(LAST_UID_KEY);
+    return u ? CACHE_PREFIX + u + '_' + key : null;
+}
+function readCache(key) {
+    try {
+        const k = cacheStorageKey(key);
+        const v = k && localStorage.getItem(k);
+        return v ? JSON.parse(v) : null;
+    } catch (e) {
+        return null;
+    }
+}
+function writeCache(key, data) {
+    try {
+        const k = cacheStorageKey(key);
+        if (k) localStorage.setItem(k, JSON.stringify(data));
+    } catch (e) {
+        // 容量オーバーなどは無視（次回また取得するだけ）
+    }
+}
+function clearAppCache() {
+    Object.keys(localStorage)
+        .filter(k => k.startsWith(CACHE_PREFIX) || k === LAST_UID_KEY)
+        .forEach(k => localStorage.removeItem(k));
+}
+
+// LINE から招待リンクなどで開いたときは、まずトップを経由して目的のページへ移る。
+// その途中のトップ画面は見せない
+if (new URLSearchParams(location.search).has('liff.state')) {
+    document.documentElement.style.visibility = 'hidden';
+}
+
+// 前回のプロフィールで仮表示（LINE の確認が終わったら置き換える）
+window.currentUser = readCache('me');
+
+// 通信先へ先につないでおく
+['https://www.gstatic.com', 'https://firestore.googleapis.com', 'https://api.line.me'].forEach(href => {
+    const link = document.createElement('link');
+    link.rel = 'preconnect';
+    link.href = href;
+    link.crossOrigin = '';
+    document.head.appendChild(link);
+});
+
+// Firebase の部品は LINE の初期化を待たずに読み込み始める
+const apiModulePromise = import('/js/api.js');
+const firebaseUserPromise = apiModulePromise.then(api => api.waitForAuth());
+// 失敗は requireAuth の中で扱う（ここでは未処理エラーにしない）
+firebaseUserPromise.catch(() => {});
 
 function authRetryCount() {
     return parseInt(sessionStorage.getItem(AUTH_RETRY_KEY) || '0', 10);
-}
-
-function showPage() {
-    document.documentElement.style.visibility = 'visible';
 }
 
 function whenDomReady() {
@@ -43,7 +96,7 @@ async function showAuthError(message) {
     btn.onclick = () => location.reload();
     box.append(title, detail, btn);
     document.body.appendChild(box);
-    showPage();
+    document.documentElement.style.visibility = 'visible';
 }
 
 async function requireAuth() {
@@ -56,6 +109,10 @@ async function requireAuth() {
         console.error('LIFF init error:', err);
         await showAuthError('LINE login is not available. Please open Tomosche from LINE.');
         return null;
+    }
+    // 移動先が同じページだった場合などに備え、少し待っても移動しなければ表示する
+    if (document.documentElement.style.visibility === 'hidden') {
+        setTimeout(() => { document.documentElement.style.visibility = 'visible'; }, 1000);
     }
 
     if (!liff.isLoggedIn()) {
@@ -70,19 +127,24 @@ async function requireAuth() {
         const profile = await liff.getProfile();
         window.currentUser = { userId: profile.userId, displayName: profile.displayName, pictureUrl: profile.pictureUrl || null };
     }
+    // 別の LINE アカウントに変わっていたら、前のアカウントの保存データを消す
+    if (localStorage.getItem(LAST_UID_KEY) !== window.currentUser.userId) {
+        clearAppCache();
+        localStorage.setItem(LAST_UID_KEY, window.currentUser.userId);
+    }
+    writeCache('me', window.currentUser);
 
     // ---------------------------------------------------------
     // ステップ2：Firebase（サインイン済みなら Cloud Functions を省略）
     // ---------------------------------------------------------
     try {
-        const api = await import('/js/api.js');
-        const fbUser = await api.waitForAuth();
+        const api = await apiModulePromise;
+        const fbUser = await firebaseUserPromise;
         // 名前・アイコンの更新のため、Cloud Functions は1日1回は通す
         const syncKey = 'tomosche_profile_synced_' + window.currentUser.userId;
         const syncedRecently = Date.now() - parseInt(localStorage.getItem(syncKey) || '0', 10) < 24 * 60 * 60 * 1000;
         if (fbUser && fbUser.uid === window.currentUser.userId && syncedRecently) {
             sessionStorage.removeItem(AUTH_RETRY_KEY);
-            showPage();
             return api;
         }
 
@@ -111,7 +173,6 @@ async function requireAuth() {
         await api.signInWithToken(firebaseToken);
         localStorage.setItem(syncKey, String(Date.now()));
         sessionStorage.removeItem(AUTH_RETRY_KEY);
-        showPage();
         return api;
     } catch (err) {
         console.error('Firebase sign-in error:', err);

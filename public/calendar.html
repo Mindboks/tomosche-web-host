@@ -373,28 +373,42 @@
         // ============================================================
         // 月の予定を読み込む（自分の予定 + 約束）
         // ============================================================
+        function monthKey() {
+            return `${calYear}-${String(calMonth + 1).padStart(2, '0')}`;
+        }
+
+        function groupByDate(list) {
+            const map = {};
+            for (const e of list) {
+                (map[e.date] = map[e.date] || []).push(e);
+            }
+            return map;
+        }
+
+        // 表示中の月の予定を取得する。途中で月が切り替わったら false を返す
         async function loadMonth() {
             const api = await window.appReady;
-            if (!api) return;
-            const mm = String(calMonth + 1).padStart(2, '0');
+            if (!api) return false;
+            const key = monthKey();
             const lastDay = new Date(calYear, calMonth + 1, 0).getDate();
-            const from = `${calYear}-${mm}-01`;
-            const to = `${calYear}-${mm}-${String(lastDay).padStart(2, '0')}`;
+            const from = `${key}-01`;
+            const to = `${key}-${String(lastDay).padStart(2, '0')}`;
+            let visible;
             try {
                 const [own, withFriends] = await Promise.all([
                     api.listMyEvents({ from, to }),
                     api.listFriendEvents({ from, to })
                 ]);
-                eventsByDate = {};
                 // 断られた・取り消された約束はカレンダーには出さない（一覧ページには記録として残る）
-                const visible = [...own, ...withFriends.filter(e => e.status === 'approved' || e.status === 'pending')];
-                for (const e of visible) {
-                    (eventsByDate[e.date] = eventsByDate[e.date] || []).push(e);
-                }
+                visible = [...own, ...withFriends.filter(e => e.status === 'approved' || e.status === 'pending')];
+                writeCache('cal_' + key, visible);
             } catch (error) {
                 console.error('Load month error:', error);
-                eventsByDate = {};
+                visible = readCache('cal_' + key) || [];
             }
+            if (key !== monthKey()) return false;
+            eventsByDate = groupByDate(visible);
+            return true;
         }
 
         // ============================================================
@@ -483,7 +497,14 @@
         }
 
         async function refresh() {
-            await loadMonth();
+            // 前回保存した分があれば先に表示し、最新を取ってきたら描き直す
+            const cached = readCache('cal_' + monthKey());
+            if (cached) {
+                eventsByDate = groupByDate(cached);
+                renderCalendar();
+                renderEvents();
+            }
+            if (!(await loadMonth())) return;
             renderCalendar();
             renderEvents();
         }
@@ -492,9 +513,11 @@
             calMonth += delta;
             if (calMonth < 0) { calMonth = 11; calYear--; }
             if (calMonth > 11) { calMonth = 0; calYear++; }
-            await loadMonth();
+            // 前の月の予定が残らないように一度空にしてから表示する
+            eventsByDate = {};
             renderCalendar();
             renderEvents();
+            await refresh();
         }
 
         document.getElementById('calGrid').addEventListener('click', function(e) {
@@ -811,8 +834,8 @@
 
             renderPage('Calendar', '', 'calendar');
             renderCalendar();
+            loadRequestBadge();
             await refresh();
-            await loadRequestBadge();
         });
     </script>
 </body>

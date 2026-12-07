@@ -110,6 +110,7 @@ async function logout() {
     } catch (e) {
         console.warn('Firebase sign-out error:', e);
     }
+    clearAppCache();
     if (typeof liff !== 'undefined' && liff.isLoggedIn()) liff.logout();
     window.location.href = '/logout.html';
 }

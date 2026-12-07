@@ -111,13 +111,17 @@
         }
 
         async function loadMyQr() {
+            const cached = readCache('invite_code');
+            if (cached) drawQr(cached);
             const api = await window.appReady;
             if (!api) return;
             try {
-                drawQr(await api.getOrCreateMyInvite());
+                const code = await api.getOrCreateMyInvite();
+                writeCache('invite_code', code);
+                if (code !== cached) drawQr(code);
             } catch (error) {
                 console.error('Invite error:', error);
-                document.getElementById('qrcode').textContent = 'Failed to create QR code';
+                if (!cached) document.getElementById('qrcode').textContent = 'Failed to create QR code';
             }
         }
 
@@ -125,7 +129,9 @@
             if (!confirm('Make a new QR code?\nThe old QR code and invite links will stop working.')) return;
             const api = await window.appReady;
             try {
-                drawQr(await api.resetMyInvite());
+                const code = await api.resetMyInvite();
+                writeCache('invite_code', code);
+                drawQr(code);
                 alert('✅ New QR code is ready.');
             } catch (error) {
                 console.error('Reset invite error:', error);
@@ -219,6 +225,8 @@
         // 申請・友達の一覧
         // ============================================================
         async function loadLists() {
+            const cached = readCache('friend_lists');
+            if (cached) renderLists(cached);
             const api = await window.appReady;
             if (!api) return;
             try {
@@ -227,25 +235,31 @@
                     api.listOutgoingFriendRequests(),
                     api.listFriends()
                 ]);
-                document.getElementById('incomingList').innerHTML = incoming.length === 0
-                    ? '<div class="empty-note">No requests</div>'
-                    : incoming.map(r => personRow(r.fromName, r.fromPicture,
-                        button('Accept', '#06C755', `data-act="approve" data-uid="${escapeHtml(r.fromUserId)}"`) +
-                        button('Decline', '#e53935', `data-act="reject" data-uid="${escapeHtml(r.fromUserId)}"`))).join('');
-
-                // 送った申請は相手の名前を読めない（友達になる前は users を読めない）ため、件数だけ表示
-                document.getElementById('outgoingList').innerHTML = outgoing.length === 0
-                    ? '<div class="empty-note">No requests</div>'
-                    : outgoing.map((r, i) => personRow(`Request ${i + 1}`, null,
-                        button('Withdraw', '#999', `data-act="withdraw" data-uid="${escapeHtml(r.toUserId)}"`))).join('');
-
-                document.getElementById('friendList').innerHTML = friends.length === 0
-                    ? '<div class="empty-note">No friends yet. Share your QR code!</div>'
-                    : friends.map(f => personRow(f.displayName, f.pictureUrl,
-                        button('Remove', '#bbb', `data-act="unfriend" data-uid="${escapeHtml(f.uid)}" data-name="${escapeHtml(f.displayName)}"`))).join('');
+                writeCache('friend_lists', { incoming, outgoing, friends });
+                writeCache('friends', friends);
+                renderLists({ incoming, outgoing, friends });
             } catch (error) {
                 console.error('Load lists error:', error);
             }
+        }
+
+        function renderLists({ incoming, outgoing, friends }) {
+            document.getElementById('incomingList').innerHTML = incoming.length === 0
+                ? '<div class="empty-note">No requests</div>'
+                : incoming.map(r => personRow(r.fromName, r.fromPicture,
+                    button('Accept', '#06C755', `data-act="approve" data-uid="${escapeHtml(r.fromUserId)}"`) +
+                    button('Decline', '#e53935', `data-act="reject" data-uid="${escapeHtml(r.fromUserId)}"`))).join('');
+
+            // 送った申請は相手の名前を読めない（友達になる前は users を読めない）ため、件数だけ表示
+            document.getElementById('outgoingList').innerHTML = outgoing.length === 0
+                ? '<div class="empty-note">No requests</div>'
+                : outgoing.map((r, i) => personRow(`Request ${i + 1}`, null,
+                    button('Withdraw', '#999', `data-act="withdraw" data-uid="${escapeHtml(r.toUserId)}"`))).join('');
+
+            document.getElementById('friendList').innerHTML = friends.length === 0
+                ? '<div class="empty-note">No friends yet. Share your QR code!</div>'
+                : friends.map(f => personRow(f.displayName, f.pictureUrl,
+                    button('Remove', '#bbb', `data-act="unfriend" data-uid="${escapeHtml(f.uid)}" data-name="${escapeHtml(f.displayName)}"`))).join('');
         }
 
         document.querySelector('.app-container').addEventListener('click', async function(e) {
