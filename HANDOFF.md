@@ -60,7 +60,7 @@ Git に入っていないものがあるので、PCごとに用意する。
 
 | もの | 用意のしかた |
 |---|---|
-| プロジェクト本体 | `C:\development` で `git clone https://github.com/Mindboks/tomosche-web-host.git claudeProject1`。2回目からは `git pull` |
+| プロジェクト本体 | `C:\development` で `git clone https://github.com/Mindboks/tomosche-web-host.git Tomosche`。2回目からは `git pull`。以前 `claudeProject1` という名前で取ってきたPCは、フォルダ名を `Tomosche` に変える（中身はそのままでよい） |
 | Node.js と Firebase CLI | `SETUP.md` の「1. 準備」を見る |
 | `functions\.env` | 1行 `LINE_CHANNEL_ID=2010384200` を書いて作る（秘密の情報ではない） |
 | Firebase へのログイン | `firebase.cmd login` |

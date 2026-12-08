@@ -35,7 +35,7 @@ firebase.json      … Firebase の設定（Hosting / Functions / Firestore）
    ```
 3. Cloud Functions の部品をインストールする
    ```
-   cd C:\development\claudeProject1\functions
+   cd C:\development\Tomosche\functions
    npm install
    ```
 4. `functions\.env` というファイルを作り、LINE ログインチャネルのチャネルIDを書く
@@ -55,7 +55,7 @@ firebase.json      … Firebase の設定（Hosting / Functions / Firestore）
 ## 3. 公開（テスト環境 = tomoche.web.app）
 
 ```
-cd C:\development\claudeProject1
+cd C:\development\Tomosche
 firebase deploy --only firestore:rules,firestore:indexes
 firebase deploy --only functions:verifyLineToken
 firebase deploy --only hosting
